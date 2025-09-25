@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>A Nossa Constelação</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.9.1/gsap.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #00000a;
+            font-family: 'Inter', sans-serif;
+            color: white;
+        }
+        #scene-container {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            cursor: grab;
+        }
+        #scene-container:active { cursor: grabbing; }
+        .modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(5px);
+            display: flex; justify-content: center; align-items: center;
+            z-index: 50; opacity: 0; pointer-events: none; transition: opacity 0.5s ease;
+        }
+        .modal.visible { opacity: 1; pointer-events: auto; }
+        .modal-content {
+            background: rgba(31, 41, 55, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 1rem; /* Reduzido para mobile */
+            border-radius: 1rem;
+            width: 95%;
+            max-width: 800px; /* Aumentado para desktop */
+            max-height: 95vh;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            overflow-y: auto; transform: scale(0.95);
+            transition: transform 0.4s cubic-bezier(0.165, 0.84, 0.44, 1);
+            display: flex; flex-direction: column; align-items: center;
+        }
+        @media (min-width: 768px) {
+            .modal-content {
+                padding: 2rem; /* Restaurado para telas maiores */
+            }
+        }
+        .modal.visible .modal-content { transform: scale(1); }
+        #intro-screen h1 { font-family: 'Playfair Display', serif; }
+        #tooltip {
+            position: absolute; background-color: rgba(0,0,0,0.8);
+            color: white; padding: 8px 12px; border-radius: 8px;
+            pointer-events: none; opacity: 0; transition: opacity 0.3s ease;
+            z-index: 100; transform: translateY(10px);
+        }
+        .ui-button {
+            transition: all 0.3s ease;
+            box-shadow: 0 0 15px rgba(168, 85, 247, 0.3);
+        }
+        .ui-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 0 25px rgba(168, 85, 247, 0.6);
+        }
+    </style>
+</head>
+<body>
+    <div id="intro-screen" class="absolute top-0 left-0 w-full h-full bg-[#00000a] flex flex-col justify-center items-center z-[101] p-4">
+        <h1 id="intro-text" class="text-3xl md:text-5xl text-white text-center opacity-0" style="text-shadow: 0 0 15px #fff, 0 0 25px #a855f7;">
+            Em 25.07.2024, nasceu um novo universo:<br>o nosso amor.
+        </h1>
+        <button id="start-button" class="mt-12 bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-8 rounded-full transition-all duration-500 opacity-0 transform scale-75 ui-button">
+            Explorar o Universo
+        </button>
+    </div>
+
+    <div id="scene-container"></div>
+    <div id="tooltip"></div>
+    
+    <button id="tour-button" class="absolute bottom-5 left-5 bg-purple-800 bg-opacity-50 hover:bg-opacity-75 backdrop-blur-sm text-white font-bold py-2 px-4 rounded-lg z-10 opacity-0 ui-button">
+        Viagem Guiada
+    </button>
+    
+    <audio id="background-music" loop>
+        <source src="https://cdn.pixabay.com/audio/2022/11/17/audio_874b2a3229.mp3" type="audio/mpeg">
+    </audio>
+
+    <div id="memory-modal" class="modal">
+        <div class="modal-content relative">
+            <button id="close-memory-modal" class="absolute top-2 right-2 md:top-4 md:right-4 text-gray-400 hover:text-white text-4xl z-10">&times;</button>
+            <div id="memory-media-container" class="w-full h-[60vh] mb-4 rounded-lg overflow-hidden bg-black flex items-center justify-center">
+                <img id="memory-image" src="" alt="Imagem da memória" class="w-full h-full object-contain hidden">
+                <video id="memory-video" src="" class="w-full h-full object-contain hidden" controls></video>
+                <iframe id="memory-youtube" class="w-full h-full hidden" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+            </div>
+            <div id="memory-secret-message-container" class="text-center px-2">
+                 <p id="memory-secret-message" class="text-white text-md md:text-lg font-light italic"></p>
+            </div>
+        </div>
+    </div>
+
+    <script type="importmap">
+        { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.module.js" } }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        // --- DADOS DA CONSTELAÇÃO ---
+        const memories = [
+            { id: 1, title: "O Nosso Início", type: "primeiro",
+              secretMessage: "Nosso amor é feito de detalhes: cada sorriso, cada abraço, cada lembrança que construímos juntos. Em 1 ano e 4 meses, já criamos um universo inteiro de memórias, e sei que ainda temos infinitas estrelas para descobrir lado a lado.",
+              media: { type: "image", src: "WhatsApp Image 2025-09-24 at 20.12.01.jpeg" }
+            },
+            { id: 2, title: "Aquele Dia de Sol", type: "momento",
+              secretMessage: "A luz deste dia só não era mais brilhante que o teu sorriso. Guardei este momento no coração para sempre.",
+              media: { type: "image", src: "WhatsApp Image 2025-09-24 at 20.12.01 (1).jpeg" }
+            },
+            { id: 3, title: "O Teu Sorriso", type: "momento",
+              secretMessage: "Não preciso de mais nada quando estou contigo. A tua alegria ilumina a minha vida inteira.",
+              media: { type: "image", src: "WhatsApp Image 2025-09-24 at 20.12.01 (2).jpeg" }
+            },
+            { id: 4, title: "A Nossa Canção", type: "viagem",
+              secretMessage: "Cada nota da nossa canção conta um pedaço da nossa história. Que a nossa melodia toque para sempre.",
+              media: { type: "video", src: "WhatsApp Video 2025-09-24 at 21.03.25.mp4" } 
+            },
+        ];
+
+        const starColors = { 'primeiro': 0xffa8d1, 'viagem': 0x87ceeb, 'data': 0x98fb98, 'piada': 0xffd700, 'momento': 0xff6347 };
+
+        // --- VARIÁVEIS GLOBAIS ---
+        let scene, camera, renderer, stars = [], starField, constellationLines, nebula;
+        let mouse = new THREE.Vector2(), raycaster = new THREE.Raycaster();
+        let sceneReady = false, hoveredStar = null, isTouring = false;
+        let activeMemory = null;
+        const tooltip = document.getElementById('tooltip');
+
+        // --- INICIALIZAÇÃO ---
+        function setupIntro() {
+            const tl = gsap.timeline();
+            tl.to("#intro-text", { opacity: 1, duration: 2.5, ease: "power2.inOut" })
+              .to("#start-button", { opacity: 1, scale: 1, duration: 1, ease: "elastic.out(1, 0.5)" }, "-=1");
+            document.getElementById('start-button').addEventListener('click', startExperience, { once: true });
+        }
+
+        function startExperience() {
+            gsap.to("#intro-screen", { opacity: 0, duration: 1.5, onComplete: () => {
+                document.getElementById('intro-screen').style.display = 'none';
+                document.getElementById('background-music').play().catch(e => {});
+                gsap.to("#tour-button", { opacity: 1, duration: 1, delay: 1 });
+                setTimeout(() => { sceneReady = true; }, 500); 
+            }});
+            init();
+            animate();
+        }
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x00000a, 0.002);
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.z = 50;
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            const sceneContainer = document.getElementById('scene-container');
+            sceneContainer.appendChild(renderer.domElement);
+            
+            createBackground();
+            createMemoryStars();
+            createConstellationLines();
+            
+            animateStarsIn();
+            launchShootingStar(); 
+
+            window.addEventListener('resize', onWindowResize);
+            sceneContainer.addEventListener('mousemove', onMouseMove);
+            sceneContainer.addEventListener('click', onClick);
+            document.getElementById('tour-button').addEventListener('click', startTour);
+        }
+
+        // --- LÓGICA DE CRIAÇÃO ---
+        function createBackground() {
+            const starGeometry = new THREE.BufferGeometry();
+            const vertices = [];
+            for (let i = 0; i < 20000; i++) {
+                vertices.push(THREE.MathUtils.randFloatSpread(2000), THREE.MathUtils.randFloatSpread(2000), THREE.MathUtils.randFloatSpread(2000));
+            }
+            starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            starField = new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: 0xbbbbff, size: 0.1, sizeAttenuation: true }));
+            scene.add(starField);
+
+            const canvas = document.createElement('canvas');
+            canvas.width = 512; canvas.height = 512;
+            const context = canvas.getContext('2d');
+            const gradient = context.createRadialGradient(256, 256, 0, 256, 256, 256);
+            gradient.addColorStop(0, 'rgba(120, 80, 200, 0.2)');
+            gradient.addColorStop(0.5, 'rgba(80, 120, 200, 0.1)');
+            gradient.addColorStop(1, 'rgba(0, 0, 10, 0)');
+            context.fillStyle = gradient;
+            context.fillRect(0, 0, 512, 512);
+            const texture = new THREE.CanvasTexture(canvas);
+            const material = new THREE.SpriteMaterial({ map: texture, blending: THREE.AdditiveBlending, transparent: true });
+            nebula = new THREE.Sprite(material);
+            nebula.scale.set(800, 800, 1);
+            nebula.position.z = -300;
+            scene.add(nebula);
+        }
+        
+        function createMemoryStars() {
+            const constellationPositions = [
+                new THREE.Vector3(-25, 5, 0),
+                new THREE.Vector3(0, 0, -5),
+                new THREE.Vector3(25, -5, 0),
+                new THREE.Vector3(10, -20, 10)
+            ];
+
+            memories.forEach((memory, index) => {
+                const color = starColors[memory.type] || 0xffffff;
+                const material = new THREE.SpriteMaterial({ map: createStarTexture(color), color: color, blending: THREE.AdditiveBlending, transparent: true });
+                const star = new THREE.Sprite(material);
+                
+                const position = constellationPositions[index] || new THREE.Vector3(
+                    (Math.random() - 0.5) * 80, (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 40
+                );
+                
+                star.position.copy(position);
+                star.scale.set(1.8, 1.8, 1.8);
+                star.userData = memory;
+                star.userData.finalPosition = position;
+                
+                stars.push(star);
+                scene.add(star);
+            });
+        }
+        
+        function createConstellationLines() {
+            const mainStars = stars.slice(0, 3);
+            if (mainStars.length < 2) return;
+            const points = mainStars.map(star => star.position);
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            const material = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2 });
+            constellationLines = new THREE.Line(geometry, material);
+            scene.add(constellationLines);
+        }
+        
+        // --- ANIMAÇÃO E INTERAÇÃO ---
+        function animateStarsIn() {
+            const tl = gsap.timeline({ delay: 1 });
+            stars.forEach((star) => {
+                const finalPos = star.userData.finalPosition;
+                star.position.set(0,0,0);
+                tl.to(star.position, {
+                    x: finalPos.x,
+                    y: finalPos.y,
+                    z: finalPos.z,
+                    duration: 3,
+                    ease: "power3.out"
+                }, Math.random() * 1.5);
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = Date.now() * 0.0005;
+            
+            handleHover();
+
+            stars.forEach(star => {
+                if (star.visible && star !== hoveredStar) {
+                    const scale = 1.8 + Math.sin(time * 2 + star.userData.id) * 0.2;
+                    star.scale.set(scale, scale, 1);
+                }
+            });
+            
+            if (starField) {
+                starField.rotation.x = time * 0.01;
+                starField.rotation.y = time * 0.02;
+            }
+            if (nebula) {
+                nebula.rotation.z = time * 0.01;
+            }
+            
+            if (!isTouring) {
+                 camera.position.x += (mouse.x * 25 - camera.position.x) * 0.02;
+                 camera.position.y += (-mouse.y * 25 - camera.position.y) * 0.02;
+                 camera.lookAt(scene.position);
+            }
+            renderer.render(scene, camera);
+        }
+        
+        function handleHover() {
+            if (!sceneReady) return;
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(stars.filter(s => s.visible));
+
+            if (intersects.length > 0) {
+                const newHovered = intersects[0].object;
+                if (hoveredStar !== newHovered) {
+                    if (hoveredStar) {
+                        gsap.to(hoveredStar.scale, { x: 1.8, y: 1.8, duration: 0.3 });
+                    }
+                    hoveredStar = newHovered;
+                    gsap.to(hoveredStar.scale, { x: 2.5, y: 2.5, duration: 0.3 });
+                    tooltip.textContent = hoveredStar.userData.title;
+                    gsap.to(tooltip, {opacity: 1, y: 0, duration: 0.3});
+                }
+                 tooltip.style.left = (mouse.x * window.innerWidth/2 + window.innerWidth/2 + 15) + 'px';
+                 tooltip.style.top = (-mouse.y * window.innerHeight/2 + window.innerHeight/2 + 15) + 'px';
+            } else {
+                if (hoveredStar) {
+                    gsap.to(hoveredStar.scale, { x: 1.8, y: 1.8, duration: 0.3 });
+                    hoveredStar = null;
+                    gsap.to(tooltip, {opacity: 0, y: 10, duration: 0.3});
+                }
+            }
+        }
+        
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function onMouseMove(event) {
+             mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+             mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+        }
+
+        function onClick() {
+            if (!sceneReady || isTouring || !hoveredStar) {
+                return;
+            };
+            activeMemory = hoveredStar.userData;
+            showMemoryModal();
+        }
+
+        function startTour() {
+            if (isTouring) return;
+            isTouring = true;
+            closeModal();
+            
+            const tourButton = document.getElementById('tour-button');
+            tourButton.textContent = "Em Viagem...";
+            tourButton.disabled = true;
+
+            const sortedMemories = memories.sort((a, b) => a.id - b.id);
+            
+            const tl = gsap.timeline({
+                onComplete: () => {
+                    isTouring = false;
+                    tourButton.textContent = "Viagem Guiada";
+                    tourButton.disabled = false;
+                    gsap.to(camera.position, {x: 0, y: 0, z: 50, duration: 2, ease: "power2.inOut", onUpdate: () => camera.lookAt(scene.position)});
+                }
+            });
+
+            let lookAtTarget = new THREE.Vector3();
+            
+            sortedMemories.forEach((memory, index) => {
+                const star = stars.find(s => s.userData.id === memory.id);
+                if (!star) return;
+                const targetPos = star.position.clone().add(new THREE.Vector3(0, 0, 10));
+                
+                tl.add("star_" + memory.id)
+                  .to(camera.position, { x: targetPos.x, y: targetPos.y, z: targetPos.z, duration: 4, ease: "power2.inOut" }, "star_" + memory.id)
+                  .to(lookAtTarget, { 
+                      x: star.position.x, y: star.position.y, z: star.position.z, 
+                      duration: 4, ease: "power2.inOut",
+                      onUpdate: () => camera.lookAt(lookAtTarget)
+                  }, "star_" + memory.id)
+                  .call(() => {
+                      activeMemory = memory;
+                      showMemoryModal();
+                  }, [], ">-0.5");
+
+                if (index === sortedMemories.length - 1 && memory.media.type === 'video') {
+                    tl.add(() => {
+                        return new Promise(resolve => {
+                            const videoEl = document.getElementById('memory-video');
+                            const onVideoEnd = () => {
+                                videoEl.removeEventListener('ended', onVideoEnd);
+                                closeModal();
+                                resolve();
+                            };
+                            videoEl.addEventListener('ended', onVideoEnd);
+                        });
+                    });
+                } else {
+                    tl.add(() => closeModal(), "+=7");
+                }
+            });
+        }
+        
+        // --- LÓGICA DO MODAL ---
+        const memoryModal = document.getElementById('memory-modal');
+
+        function showMemoryModal() {
+            const videoEl = document.getElementById('memory-video');
+            const imageEl = document.getElementById('memory-image');
+            const youtubeEl = document.getElementById('memory-youtube');
+            
+            videoEl.classList.add('hidden');
+            imageEl.classList.add('hidden');
+            youtubeEl.classList.add('hidden');
+
+            videoEl.pause(); videoEl.currentTime = 0;
+            youtubeEl.src = '';
+
+            if (activeMemory.media.type === 'video') {
+                videoEl.src = activeMemory.media.src;
+                videoEl.classList.remove('hidden');
+                videoEl.play();
+            } else if (activeMemory.media.type === 'image') {
+                imageEl.src = activeMemory.media.src;
+                imageEl.classList.remove('hidden');
+            } else if (activeMemory.media.type === 'youtube') {
+                youtubeEl.src = `https://www.youtube.com/embed/${activeMemory.media.src}?autoplay=1&rel=0`;
+                youtubeEl.classList.remove('hidden');
+            }
+            document.getElementById('memory-secret-message').textContent = `"${activeMemory.secretMessage}"`;
+            memoryModal.classList.add('visible');
+        }
+
+        function closeModal() {
+            memoryModal.classList.remove('visible');
+            document.getElementById('memory-video').pause();
+            document.getElementById('memory-youtube').src = '';
+        }
+
+        document.getElementById('close-memory-modal').addEventListener('click', closeModal);
+        window.addEventListener('keydown', (e) => { if (e.key === "Escape") closeModal(); });
+
+        // --- EFEITOS ESPECIAIS DO UNIVERSO ---
+        function launchShootingStar() {
+            const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,1,0)]);
+            const material = new THREE.LineBasicMaterial({
+                color: 0xffffff,
+                linewidth: 2,
+                transparent: true,
+                opacity: 0.7,
+            });
+            const shootingStar = new THREE.Line(geometry, material);
+            shootingStar.scale.y = 10;
+
+            const startX = Math.random() * 200 - 100;
+            const startY = Math.random() * 50 + 50;
+            const endX = startX - (Math.random() * 80 + 40);
+            const endY = startY - (Math.random() * 80 + 40);
+            const z = Math.random() * -100 - 20;
+
+            shootingStar.position.set(startX, startY, z);
+            shootingStar.lookAt(new THREE.Vector3(endX, endY, z));
+            scene.add(shootingStar);
+
+            gsap.to(shootingStar.position, {
+                x: endX,
+                y: endY,
+                duration: Math.random() * 0.8 + 0.4,
+                ease: "power2.inOut",
+                onComplete: () => {
+                    scene.remove(shootingStar);
+                }
+            });
+            
+            // Lança a próxima estrela cadente num intervalo aleatório
+            setTimeout(launchShootingStar, Math.random() * 8000 + 4000);
+        }
+
+        function createStarTexture(color) { 
+            const canvas = document.createElement('canvas');
+            canvas.width=128; canvas.height=128;
+            const ctx = canvas.getContext('2d');
+            const gradient = ctx.createRadialGradient(64,64,0,64,64,64);
+            gradient.addColorStop(0, `rgba(255,255,255,1)`);
+            gradient.addColorStop(0.2, `rgba(255,255,255,0.8)`);
+            gradient.addColorStop(0.5, `rgba(255,255,255,0.2)`);
+            gradient.addColorStop(1, `rgba(255,255,255,0)`);
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0,0,128,128);
+            return new THREE.CanvasTexture(canvas);
+        }
+        
+        window.onload = setupIntro;
+    </script>
+</body>
+</html>
+
